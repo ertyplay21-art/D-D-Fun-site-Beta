@@ -29,12 +29,7 @@ const shapeEl=(t:string,c:string)=>{
   return P('5,0 10,10 0,10');
 };
 // Транспорт для комнат: 'mqtt' (публичные MQTT-брокеры, без VPN чаще всего) или 'peerjs'
-const NET='peerjs';
-const PCFG={config:{iceServers:[
-  {urls:'stun:stun.l.google.com:19302'},
-  {urls:'stun:stun1.l.google.com:19302'},
-  {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}
-]}};
+const NET='mqtt';
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081'];
 function MPeer(id?:string){
   const self:any={open:false,destroyed:false,isHost:false,alive:false};
@@ -120,11 +115,11 @@ function createNet(me:any,onMsg:(m:any)=>void,onPres:(p:any[])=>void,proof:strin
     const pushBans=()=>{const m={t:'bans',l:Array.from(banned.entries()).map(([acc,name])=>({acc,name})),log:modlog.slice(-30)};for(const k in guests){const g=guests[k];if(roster[g._pid]&&roster[g._pid].admin&&g.open)g.send(m)}onMsg(m)};
     const mod=(act:string,id:string)=>{if(act==='unban'){const n=banned.get(id);banned.delete(id);modlog.push('Разбан: '+n)}else kick(id,act==='ban');pushBans()};
     const push=()=>{const l=Object.values(roster);onPres(l as any[]);fan({t:'roster',l})};
-    const asGuest=()=>{const P=NET==='mqtt'?MPeer:(window as any).Peer;peer=new P(undefined,PCFG);peer.on('error',(e:any)=>{onMsg({t:'neterr',e:e.type==='peer-unavailable'?'Комната не найдена. Проверьте код или попросите хозяина создать комнату.':'Нет связи с игровым сервером. Проверьте интернет или попробуйте позже.'})});
+    const asGuest=()=>{const P=NET==='mqtt'?MPeer:(window as any).Peer;peer=new P();peer.on('error',(e:any)=>{onMsg({t:'neterr',e:e.type==='peer-unavailable'?'Комната не найдена. Проверьте код или попросите хозяина создать комнату.':'Нет связи с игровым сервером. Проверьте интернет или попробуйте позже.'})});
       peer.on('open',()=>{hc=peer.connect(hid,{reliable:true});setTimeout(()=>{if(peer&&!peer.destroyed&&hc&&!hc.open)onMsg({t:'neterr',e:'Не удалось подключиться к комнате.'})},12000);
         hc.on('open',()=>hc.send({t:'hi',p:me,proof}));hc.on('close',()=>{if(peer&&!peer.destroyed)onMsg({t:'neterr',e:'Хозяин вышел из комнаты.'})});
         hc.on('data',(m:any)=>m.t==='roster'?onPres(m.l):onMsg(m))})};
-    const asHost=()=>{const P=NET==='mqtt'?MPeer:(window as any).Peer;peer=new P(hid,PCFG);
+    const asHost=()=>{const P=NET==='mqtt'?MPeer:(window as any).Peer;peer=new P(hid);
       peer.on('error',(e:any)=>{if(e.type==='unavailable-id'){if(me.mode==='create'){onMsg({t:'neterr',e:'Этот код уже занят. Попробуйте другой.'});peer.destroy()}else{peer.destroy();asGuest()}}else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){onMsg({t:'neterr',e:'Нет связи с игровым сервером. Проверьте интернет или попробуйте позже.'})}});
       peer.on('open',()=>{host=true;roomAdmin=proof;roster[me.id]={...me,admin:true};push()});
       peer.on('connection',(c:any)=>{
@@ -155,7 +150,15 @@ function createNet(me:any,onMsg:(m:any)=>void,onPres:(p:any[])=>void,proof:strin
     else if(m.t==='bye'){delete peers[m.id];flush()}else onMsg(m)};
   beat();flush();const iv=setInterval(()=>{beat();flush()},2000);
   const bye=()=>bc.postMessage({t:'bye',id:me.id});addEventListener('beforeunload',bye);
-  return {send:(m:any)=>bc.postMessage(m),close:()=>{bye();clearInterval(iv);bc.close()}};
+  const banned=new Map<string,string>(),modlog:string[]=[];
+  const pushBans=()=>onMsg({t:'bans',l:Array.from(banned.entries()).map(([acc,name])=>({acc,name})),log:modlog.slice(-30)});
+  return {send:(m:any)=>bc.postMessage(m),close:()=>{bye();clearInterval(iv);bc.close()},
+    rules:(r:any)=>{bc.postMessage({t:'rules',r});onMsg({t:'rules',r})},
+    reqSheets:()=>bc.postMessage({t:'sreq',a:me.id}),
+    kick:(id:string,act:string='kick')=>{
+      if(act==='unban'){const n=banned.get(id);banned.delete(id);modlog.push('Разбан: '+n)}
+      else{const q=peers[id]||{};if(act==='ban')banned.set(q.acc,q.name);modlog.push((act==='ban'?'Бан: ':'Кик: ')+q.name);bc.postMessage({t:'lkick',id,ban:act==='ban'})}
+      pushBans()}};
 }
 
 const ABIL=[['str','Сила'],['dex','Ловкость'],['con','Телосложение'],['int','Интеллект'],['wis','Мудрость'],['cha','Харизма']];
@@ -251,6 +254,7 @@ function Lobby({acct,onEnter,onBack,notice}:any){
       {tab==='create'&&<div className="text-[11px] text-neutral-600">Вы станете хозяином: не закрывайте вкладку, пока играете. Админ может просматривать бланки игроков.</div>}
       {err&&<div className="text-xs text-red-400">{err}</div>}
       <button disabled={busy} onClick={go} className="w-full py-2.5 rounded-xl bg-neutral-100 text-neutral-900 text-sm hover:bg-white disabled:opacity-50">{tab==='create'?'Создать':'Войти'}</button>
+      <button onClick={()=>onEnter('localadm','','')} className="w-full text-xs text-neutral-500 hover:text-white">Без сети — как админ (тест)</button>
       <button onClick={()=>onEnter('local','','')} className="w-full text-xs text-neutral-600 hover:text-white">Играть без сети (вкладки одного браузера)</button>
     </div>
   </div>;
@@ -321,11 +325,11 @@ function App(){
     addEventListener('message',f);return()=>removeEventListener('message',f)},[track,pl]);
   useEffect(()=>{const w=mf.current&&mf.current.contentWindow;if(w)w.postMessage(JSON.stringify({event:'command',func:'setVolume',args:[vol]}),'*')},[vol]);
   const enter=async(mode:string,room:string,admin:string)=>{
-    if(!acct)return;room=(room||'').trim();
+    if(!acct)return;const adm0=mode==='localadm';if(adm0)mode='local';room=(room||'').trim();
     if(mode!=='local'&&!room)return 'Введите код комнаты';
     let proof='';if(admin&&mode!=='local')proof=await hash('admin|'+room.toLowerCase()+'|'+admin);
     st.current.proof=proof;setNotice('');
-    setMe({...acct,room:mode==='local'?'':room,mode,admin:!!proof});
+    setMe({...acct,room:mode==='local'?'':room,mode,admin:!!proof||adm0});
   };
   const leave=()=>{setMe(null);setPeers([]);setCurs({});setSv(null);setPanel(false);setBans({l:[],log:[]})};
   const hash=async(s:string)=>{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('')};
@@ -372,11 +376,12 @@ function App(){
       else if(m.t==='kick'){setNotice(m.ban?'Вы забанены в этой комнате':'Вас исключили из комнаты');setMe(null)}
       else if(m.t==='sreq'){const b=board.current;net.current&&net.current.send({t:'sres',to:m.a,id:me.id,name:me.name,chars:b.chars})}
       else if(m.t==='neterr'){setNotice(m.e);setMe(null)}
+      else if(m.t==='lkick'){if(me&&m.id===me.id){setNotice(m.ban?'Вы забанены в этой комнате':'Вас исключили из комнаты');setMe(null)}}
       else if(m.t==='note')setNote((n:any)=>({...n,...m.n}));
       else if(m.t==='rules')setRules(m.r);
       else if(m.t==='music')setTrack(m.v);
       else if(m.t==='bans')setBans({l:m.l,log:m.log});
-      else if(m.t==='sres')setSheets((s:any)=>({...s,[m.id]:{name:m.name,chars:m.chars}}));
+      else if(m.t==='sres'){if(!m.to||m.to===me.id)setSheets((s:any)=>({...s,[m.id]:{name:m.name,chars:m.chars}}))}
       else if(m.t==='need'){const b=board.current;net.current&&net.current.send({t:'state',layers:b.layers,shapes:b.shapes,dim:b.dim,note:b.note})}
       else if(m.t==='state'&&!st.current.synced){st.current.synced=true;setLayers(m.layers);setShapes(m.shapes);setDim(m.dim);if(m.note)setNote(m.note)}
     },setPeers,st.current.proof);
