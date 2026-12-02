@@ -16,6 +16,85 @@ const SB_URL='',SB_KEY='';
 // Хеш админ-пароля (см. подсказку при входе с админ-паролем). Пусто = админа нет.
 const ADMIN_HASH='';
 const CELL=32;
+const shapeEl=(t:string,c:string)=>{
+  const P=(pts:string)=><polygon points={pts} fill={c}/>;
+  if(t==='circle')return <circle cx="5" cy="5" r="5" fill={c}/>;
+  if(t==='square')return <rect width="10" height="10" fill={c}/>;
+  if(t==='diamond')return P('5,0 10,5 5,10 0,5');
+  if(t==='star')return P('5,0.2 6.5,3.6 10,3.9 7.4,6.3 8.1,9.8 5,8 1.9,9.8 2.6,6.3 0,3.9 3.5,3.6');
+  if(t==='hex')return P('2.5,0.4 7.5,0.4 10,5 7.5,9.6 2.5,9.6 0,5');
+  if(t==='cross')return P('3.5,0 6.5,0 6.5,3.5 10,3.5 10,6.5 6.5,6.5 6.5,10 3.5,10 3.5,6.5 0,6.5 0,3.5 3.5,3.5');
+  if(t==='heart')return <path d="M5 9.4C-1.6 4.9 1.1 0.3 3.8 0.9 4.5 1.1 5 1.9 5 1.9S5.5 1.1 6.2 0.9C8.9 0.3 11.6 4.9 5 9.4Z" fill={c}/>;
+  if(t==='pent')return P('5,0 10,3.8 8.1,10 1.9,10 0,3.8');
+  return P('5,0 10,10 0,10');
+};
+// Транспорт для комнат: 'mqtt' (публичные MQTT-брокеры, без VPN чаще всего) или 'peerjs'
+const NET='mqtt';
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081'];
+function MPeer(id?:string){
+  const self:any={open:false,destroyed:false,isHost:false,alive:false};
+  const H:any={},conns:any={},mq=(window as any).mqtt;
+  const rnd=()=>Math.random().toString(36).slice(2,10);
+  const myId=id||('g'+rnd());
+  self.id=myId;
+  let cl:any=null,bi=0;
+  const emit=(e:string,...a:any[])=>(H[e]||[]).slice().forEach((f:any)=>f(...a));
+  self.on=(e:string,f:any)=>{(H[e]=H[e]||[]).push(f);return self};
+  const pub=(to:string,m:any)=>{if(cl&&cl.connected)cl.publish('ttrpg3/'+to,JSON.stringify(m))};
+  const mkConn=(cid:string,remote:string,opened:boolean)=>{
+    const cH:any={},c:any={peer:remote,open:opened,t:Date.now(),dead:false};
+    c.on=(e:string,f:any)=>{(cH[e]=cH[e]||[]).push(f);return c};
+    c.emit=(e:string,...a:any[])=>(cH[e]||[]).slice().forEach((f:any)=>f(...a));
+    c.kill=()=>{if(c.dead)return;c.dead=true;c.open=false;clearInterval(c.timer);delete conns[cid];c.emit('close')};
+    c.send=(d:any)=>{if(c.open)pub(remote,{t:'d',c:cid,d})};
+    c.close=()=>{if(c.open)pub(remote,{t:'bye',c:cid});c.kill()};
+    c.timer=setInterval(()=>{if(c.open){pub(remote,{t:'png',c:cid});if(Date.now()-c.t>14000)c.kill()}},4000);
+    conns[cid]=c;return c;
+  };
+  const onM=(topic:string,buf:any)=>{
+    let m:any;try{m=JSON.parse(buf.toString())}catch(e){return}
+    if(m.t==='probe'){if(self.isHost)pub(m.r,{t:'pong'})}
+    else if(m.t==='pong')self.alive=true;
+    else if(m.t==='hello'){if(self.isHost&&!conns[m.c]){const c=mkConn(m.c,m.from,true);pub(m.from,{t:'ack',c:m.c});emit('connection',c)}}
+    else if(m.t==='ack'){const c=conns[m.c];if(c&&!c.open){c.open=true;c.t=Date.now();c.emit('open')}}
+    else{const c=conns[m.c];if(!c)return;c.t=Date.now();if(m.t==='d')c.emit('data',m.d);else if(m.t==='bye')c.kill()}
+  };
+  const ready=()=>{
+    const reg=()=>cl.subscribe('ttrpg3/'+myId,()=>{self.open=true;self.isHost=!!id;emit('open',myId)});
+    if(!id){reg();return}
+    const r='r'+rnd();
+    cl.subscribe('ttrpg3/'+r,()=>{
+      pub(id,{t:'probe',r});
+      setTimeout(()=>{if(self.destroyed)return;if(self.alive){emit('error',{type:'unavailable-id'});return}reg()},1800);
+    });
+  };
+  const go=()=>{
+    if(self.destroyed)return;
+    if(bi>=BROKERS.length){emit('error',{type:'network'});return}
+    const c=mq.connect(BROKERS[bi++],{clientId:'tt'+rnd()+rnd(),connectTimeout:6000,reconnectPeriod:0,clean:true,keepalive:30});
+    cl=c;let ok=false,moved=false;
+    const next=()=>{if(ok||moved)return;moved=true;try{c.end(true)}catch(e){}go()};
+    c.on('connect',()=>{ok=true;ready()});
+    c.on('message',onM);
+    c.on('error',next);
+    c.on('close',()=>{if(!ok)next();else if(!self.destroyed)emit('error',{type:'network'})});
+  };
+  self.connect=(to:string)=>{
+    const c=mkConn(rnd()+rnd(),to,false);
+    const cid=Object.keys(conns).find(k=>conns[k]===c);
+    pub(to,{t:'hello',c:cid,from:myId});
+    setTimeout(()=>{if(!c.open&&!c.dead&&!self.destroyed)emit('error',{type:'peer-unavailable'})},7000);
+    return c;
+  };
+  self.destroy=()=>{
+    if(self.destroyed)return;self.destroyed=true;
+    Object.values(conns).forEach((c:any)=>c.close());
+    setTimeout(()=>{try{cl&&cl.end(true)}catch(e){}},400);
+  };
+  addEventListener('beforeunload',()=>self.destroy());
+  setTimeout(go,0);
+  return self;
+}
 const COLORS=['#ffffff','#a3a3a3','#525252','#171717','#ef4444','#f97316','#f59e0b','#eab308','#84cc16','#22c55e','#10b981','#14b8a6','#06b6d4','#0ea5e9','#3b82f6','#6366f1','#8b5cf6','#a855f7','#d946ef','#ec4899','#f43f5e','#78350f','#7f1d1d','#14532d'];
 const uid=()=>Math.random().toString(36).slice(2,9);
 const mod=(v:number)=>Math.floor((v-10)/2);
@@ -36,17 +115,17 @@ function createNet(me:any,onMsg:(m:any)=>void,onPres:(p:any[])=>void,proof:strin
     const pushBans=()=>{const m={t:'bans',l:Array.from(banned.entries()).map(([acc,name])=>({acc,name})),log:modlog.slice(-30)};for(const k in guests){const g=guests[k];if(roster[g._pid]&&roster[g._pid].admin&&g.open)g.send(m)}onMsg(m)};
     const mod=(act:string,id:string)=>{if(act==='unban'){const n=banned.get(id);banned.delete(id);modlog.push('Разбан: '+n)}else kick(id,act==='ban');pushBans()};
     const push=()=>{const l=Object.values(roster);onPres(l as any[]);fan({t:'roster',l})};
-    const asGuest=()=>{const P=(window as any).Peer;peer=new P();peer.on('error',(e:any)=>{onMsg({t:'neterr',e:e.type==='peer-unavailable'?'Комната не найдена. Проверьте код или попросите хозяина создать комнату.':'Нет связи с сервисом PeerJS. Проверьте интернет.'})});
+    const asGuest=()=>{const P=NET==='mqtt'?MPeer:(window as any).Peer;peer=new P();peer.on('error',(e:any)=>{onMsg({t:'neterr',e:e.type==='peer-unavailable'?'Комната не найдена. Проверьте код или попросите хозяина создать комнату.':'Нет связи с игровым сервером. Проверьте интернет или попробуйте позже.'})});
       peer.on('open',()=>{hc=peer.connect(hid,{reliable:true});setTimeout(()=>{if(peer&&!peer.destroyed&&hc&&!hc.open)onMsg({t:'neterr',e:'Не удалось подключиться к комнате.'})},12000);
-        hc.on('open',()=>hc.send({t:'hi',p:me,proof}));
+        hc.on('open',()=>hc.send({t:'hi',p:me,proof}));hc.on('close',()=>{if(peer&&!peer.destroyed)onMsg({t:'neterr',e:'Хозяин вышел из комнаты.'})});
         hc.on('data',(m:any)=>m.t==='roster'?onPres(m.l):onMsg(m))})};
-    const asHost=()=>{const P=(window as any).Peer;peer=new P(hid);
-      peer.on('error',(e:any)=>{if(e.type==='unavailable-id'){if(me.mode==='create'){onMsg({t:'neterr',e:'Этот код уже занят. Попробуйте другой.'});peer.destroy()}else{peer.destroy();asGuest()}}else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){onMsg({t:'neterr',e:'Нет связи с сервисом PeerJS. Проверьте интернет.'})}});
+    const asHost=()=>{const P=NET==='mqtt'?MPeer:(window as any).Peer;peer=new P(hid);
+      peer.on('error',(e:any)=>{if(e.type==='unavailable-id'){if(me.mode==='create'){onMsg({t:'neterr',e:'Этот код уже занят. Попробуйте другой.'});peer.destroy()}else{peer.destroy();asGuest()}}else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){onMsg({t:'neterr',e:'Нет связи с игровым сервером. Проверьте интернет или попробуйте позже.'})}});
       peer.on('open',()=>{host=true;roomAdmin=proof;roster[me.id]={...me,admin:true};push()});
       peer.on('connection',(c:any)=>{
         c.on('data',(m:any)=>{if(m.t==='hi'){if(banned.has(m.p.acc)){c.send({t:'kick',ban:true});setTimeout(()=>c.close(),300);return}c._pid=m.p.id;guests[c.peer]=c;roster[m.p.id]={...m.p,admin:!!(roomAdmin&&m.proof===roomAdmin)};push();pushBans();c.send({t:'rules',r:rules})}else if(m.t==='akick'){if(roomAdmin&&m.proof===roomAdmin)mod(m.act||'kick',m.id)}else if(m.t==='sreq'){if(roomAdmin&&m.proof===roomAdmin){fan({t:'sreq',a:c._pid},c.peer);onMsg({t:'sreq',a:c._pid})}}else if(m.t==='arules'){if(roomAdmin&&m.proof===roomAdmin)setRules(m.r)}else if((['cell','layer','sadd','smove','sdel','dim'].includes(m.t)&&blocked(c,'draw'))||(m.t==='roll'&&blocked(c,'dice'))){}else if(m.t==='chat'){const n=Date.now(),a=(c._ct||[]).filter((x:number)=>n-x<2000);if(a.length<6&&!blocked(c,'chat')){c._ct=[...a,n];if(m.e)m.e.chat=String(m.e.chat||'').slice(0,300);onMsg(m);fan(m,c.peer)}}else if(m.t==='music'){if(roster[c._pid]&&roster[c._pid].admin){onMsg(m);fan(m,c.peer)}}else if(m.t==='sres'){const r={...m,id:c._pid};if(m.to===me.id)onMsg(r);else route(r)}else if(m.t!=='kick'&&m.t!=='roster'){onMsg(m);fan(m,c.peer)}});
         c.on('close',()=>{delete guests[c.peer];delete roster[c._pid];push()})})};
-    const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';s.onerror=()=>onMsg({t:'neterr',e:'Не удалось загрузить PeerJS (проверьте интернет или блокировщик).'});s.onload=me.mode==='join'?asGuest:asHost;document.head.appendChild(s);
+    const s=document.createElement('script');s.src=NET==='mqtt'?'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js':'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';s.onerror=()=>onMsg({t:'neterr',e:'Не удалось загрузить сетевую библиотеку (проверьте интернет или блокировщик).'});s.onload=me.mode==='join'?asGuest:asHost;document.head.appendChild(s);
     return {rules:(r:any)=>host?setRules(r):(hc&&hc.open&&hc.send({t:'arules',r,proof})),reqSheets:()=>{if(host)fan({t:'sreq',a:me.id});else if(hc&&hc.open)hc.send({t:'sreq',proof})},host:()=>host,kick:(id:string,act:string='kick')=>host?mod(act,id):(hc&&hc.open&&hc.send({t:'akick',id,act,proof})),send:(m:any)=>{if(host)m.t==='sres'?route(m):fan(m);else if(hc&&hc.open)hc.send(m)},close:()=>peer&&peer.destroy()};
   }
   if(SB_URL&&SB_KEY){
@@ -206,10 +285,10 @@ function App(){
   const [shapes,setShapes]=useState<any[]>(saved?.shapes||[]);
   const [dim,setDim]=useState<number[]>(saved?.dim||[20,20]);
   const [view,setView]=useState({x:120,y:90,k:1});
-  const [size,setSize]=useState(48);
+  const [size,setSize]=useState(30);
   const [chars,setChars]=useState<any[]>([newChar()]);
   const [cid,setCid]=useState('');
-  const [panel,setPanel]=useState(false);const [notice,setNotice]=useState('');const [sheets,setSheets]=useState<any>({});const [sv,setSv]=useState<string|null>(null);const [ptab,setPtab]=useState('sheet');const [track,setTrack]=useState<any>(null);const [vol,setVol]=useState(50);const [mOpen,setMOpen]=useState(false);const [murl,setMurl]=useState('');const [chatTxt,setChatTxt]=useState('');const [spam,setSpam]=useState(false);const [rules,setRules]=useState<any>({all:{draw:false,chat:false,dice:false},p:{}});const [chatOpen,setChatOpen]=useState(true);const [acct,setAcct]=useState<any>(null);const mf=useRef<any>(null);const [pl,setPl]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem('ttrpg-music')||'[]')}catch(e){return []}});const [bans,setBans]=useState<any>({l:[],log:[]});const [vcid,setVcid]=useState('');
+  const [panel,setPanel]=useState(false);const [notice,setNotice]=useState('');const [sheets,setSheets]=useState<any>({});const [sv,setSv]=useState<string|null>(null);const [ptab,setPtab]=useState('sheet');const [track,setTrack]=useState<any>(null);const [vol,setVol]=useState(50);const [mOpen,setMOpen]=useState(false);const [murl,setMurl]=useState('');const [chatTxt,setChatTxt]=useState('');const [spam,setSpam]=useState(false);const [rules,setRules]=useState<any>({all:{draw:false,chat:false,dice:false},p:{}});const [chatOpen,setChatOpen]=useState(true);const [acct,setAcct]=useState<any>(null);const [snap,setSnap]=useState(false);const mf=useRef<any>(null);const [pl,setPl]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem('ttrpg-music')||'[]')}catch(e){return []}});const [bans,setBans]=useState<any>({l:[],log:[]});const [vcid,setVcid]=useState('');
   const [log,setLog]=useState<any[]>([]);
   const [peers,setPeers]=useState<any[]>([]);
   const [curs,setCurs]=useState<any>({});
@@ -221,6 +300,7 @@ function App(){
   const [,tick]=useState(0);useEffect(()=>{const i=setInterval(()=>tick(n=>n+1),3000);return()=>clearInterval(i)},[]);
   const amAdmin=!!(me&&peers.some(p=>p.id===me.id&&p.admin));
   const lock=(k:string)=>!amAdmin&&!!(rules.all[k]||(me&&(rules.p[me.acc]||{})[k]));
+  const sn=(v:number)=>snap?(Math.floor(v/CELL)+.5)*CELL:v;
   const tg=(on:boolean,fn:()=>void)=><button onClick={fn} className={'w-9 h-5 rounded-full transition shrink-0 '+(on?'bg-red-500/80':'bg-neutral-700')}><i className={'block w-4 h-4 rounded-full bg-white transition-transform '+(on?'translate-x-[18px]':'translate-x-0.5')}/></button>;
   const playYt=(all:boolean)=>{const v=ytParse(murl);if(!v)return;const t={...v,k:Date.now()};setTrack(t);if(all)send({t:'music',v:t})};
   const stopAll=()=>{setTrack(null);send({t:'music',v:null})};
@@ -341,17 +421,17 @@ function App(){
     e.currentTarget.setPointerCapture(e.pointerId);
     if(tool==='brush'||tool==='erase'){s.draw=true;setCell(cx,cy,tool==='brush'?color:null)}
     else if(tool==='bucket')fill(cx,cy);
-    else{const o={id:uid(),type:tool,x:p.x,y:p.y,size,color};setShapes(a=>[...a,o]);send({t:'sadd',o})}
+    else{const o={id:uid(),type:tool,x:sn(p.x),y:sn(p.y),size,color};setShapes(a=>[...a,o]);send({t:'sadd',o})}
   };
   const move=(e:any)=>{
     const s=st.current,p=wp(e),t=Date.now();
     if(me&&t-(s.t||0)>30){s.t=t;net.current&&net.current.send({t:'cur',id:me.id,x:p.x,y:p.y})}
     if(s.pan){const pn=s.pan,cx=e.clientX,cy=e.clientY;setView(v=>({...v,x:cx-pn.x,y:cy-pn.y}))}
-    else if(s.drag){const dr=s.drag;if(t-(s.ts||0)>40){s.ts=t;send({t:'smove',id:dr.id,x:p.x-dr.dx,y:p.y-dr.dy})}setShapes(a=>a.map(o=>o.id===dr.id?{...o,x:p.x-dr.dx,y:p.y-dr.dy}:o))}
+    else if(s.drag){const dr=s.drag,nx=sn(p.x-dr.dx),ny=sn(p.y-dr.dy);if(t-(s.ts||0)>40){s.ts=t;send({t:'smove',id:dr.id,x:nx,y:ny})}setShapes(a=>a.map(o=>o.id===dr.id?{...o,x:nx,y:ny}:o))}
     else if(s.draw)setCell(Math.floor(p.x/CELL),Math.floor(p.y/CELL),tool==='brush'?color:null);
   };
   const up=(e:any)=>{const s=st.current,d=s.drag;
-    if(d){const p=wp(e),x=p.x-d.dx,y=p.y-d.dy;
+    if(d){const p=wp(e),x=sn(p.x-d.dx),y=sn(p.y-d.dy);
       if(x<0||y<0||x>w*CELL||y>h*CELL){setShapes(a=>a.filter(o=>o.id!==d.id));send({t:'sdel',id:d.id})}
       else send({t:'smove',id:d.id,x,y})}
     s.pan=s.drag=s.draw=null};
@@ -363,8 +443,9 @@ function App(){
   };
   const setChar=(c:any)=>setChars(a=>a.map(o=>o.id===c.id?c:o));
   const numIn=(i:number)=><input type="number" min={1} max={100} key={dim[i]} defaultValue={dim[i]} onBlur={e=>{if(lock('draw')){e.target.value=String(dim[i]);return}const n=Math.min(100,Math.max(1,Math.round(+e.target.value)||dim[i]));const nd=dim.map((v,j)=>j===i?n:v);setDim(nd);send({t:'dim',dim:nd});e.target.value=String(n)}} onKeyDown={e=>e.key==='Enter'&&(e.target as any).blur()} className="w-9 bg-transparent text-center outline-none"/>;
-  const tools=[['brush','✎'],['bucket','▨'],['erase','⌫'],['circle','○'],['square','□'],['tri','△']];
+  const tools0=[['brush','✎'],['bucket','▨'],['erase','⌫'],['circle','○'],['square','□'],['tri','△']];
 
+  const tools=[...tools0,['diamond','◇'],['star','☆'],['hex','⬡'],['cross','✚'],['heart','♡'],['pent','⬠']];
   return <div className="h-full w-full text-neutral-200 select-none">
     <div ref={vp} className="absolute inset-0 cursor-crosshair" style={{touchAction:'none'}} onPointerDown={down} onPointerMove={move} onPointerUp={up} onContextMenu={e=>e.preventDefault()}>
       <div className="absolute left-0 top-0" style={{width:w*CELL,height:h*CELL,transform:`translate(${view.x}px,${view.y}px) scale(${view.k})`,transformOrigin:'0 0'}}>
@@ -372,7 +453,7 @@ function App(){
         {vis[3]&&shapes.map(o=><svg key={o.id} width={o.size} height={o.size} viewBox="0 0 10 10" className="absolute cursor-grab" style={{left:o.x-o.size/2,top:o.y-o.size/2,touchAction:'none',opacity:(o.x<0||o.y<0||o.x>w*CELL||o.y>h*CELL)?.3:1}}
           onPointerDown={e=>{if(e.button!==0||st.current.space||lock('draw'))return;e.stopPropagation();vp.current.setPointerCapture(e.pointerId);const p=wp(e);st.current.drag={id:o.id,dx:p.x-o.x,dy:p.y-o.y}}}
           onDoubleClick={()=>{if(lock('draw'))return;setShapes(a=>a.filter(s=>s.id!==o.id));send({t:'sdel',id:o.id})}}>
-          {o.type==='circle'?<circle cx="5" cy="5" r="5" fill={o.color}/>:o.type==='square'?<rect width="10" height="10" fill={o.color}/>:<polygon points="5,0 10,10 0,10" fill={o.color}/>}
+          {shapeEl(o.type,o.color)}
         </svg>)}
       </div>
       {peers.filter(p=>me&&p.id!==me.id&&curs[p.id]&&Date.now()-curs[p.id].ts<15000).map(p=>{const c=curs[p.id];
@@ -383,12 +464,13 @@ function App(){
     </div>
 
     <Plate className="left-4 top-1/2 -translate-y-1/2 p-2 flex flex-col items-center gap-1">
-      {tools.map(([k,g])=><Ghost key={k} on={tool===k} onClick={()=>setTool(k)} className="!text-base">{g}</Ghost>)}
+      <div className="grid grid-cols-3 gap-1">{tools.map(([k,g])=><Ghost key={k} on={tool===k} onClick={()=>setTool(k)} className="!text-base">{g}</Ghost>)}</div>
       <div className="grid grid-cols-3 gap-2 py-3">
         {COLORS.map(c=><button key={c} onClick={()=>setColor(c)} className={'w-5 h-5 rounded-full '+(color===c?'ring-2 ring-white/70 ring-offset-2 ring-offset-neutral-900':'')} style={{background:c}}/>)}
       </div>
       <input type="color" value={color} onChange={e=>setColor(e.target.value)}/>
-      <input type="range" min={16} max={128} value={size} onChange={e=>setSize(+e.target.value)} className="w-14 mt-3 accent-neutral-400"/>
+      <Ghost on={snap} onClick={()=>setSnap(!snap)} className="!text-base mt-2">⊞</Ghost>
+      <input type="range" min={12} max={128} value={size} onChange={e=>setSize(+e.target.value)} className="w-14 mt-3 accent-neutral-400"/>
     </Plate>
 
     <Plate className="left-1/2 -translate-x-1/2 top-4 px-2 py-1.5 flex items-center gap-1">
