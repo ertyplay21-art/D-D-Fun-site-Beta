@@ -123,7 +123,7 @@ function createNet(me:any,onMsg:(m:any)=>void,onPres:(p:any[])=>void,proof:strin
       peer.on('error',(e:any)=>{if(e.type==='unavailable-id'){if(me.mode==='create'){onMsg({t:'neterr',e:'Этот код уже занят. Попробуйте другой.'});peer.destroy()}else{peer.destroy();asGuest()}}else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){onMsg({t:'neterr',e:'Нет связи с игровым сервером. Проверьте интернет или попробуйте позже.'})}});
       peer.on('open',()=>{host=true;roomAdmin=proof;roster[me.id]={...me,admin:true};push()});
       peer.on('connection',(c:any)=>{
-        c.on('data',(m:any)=>{if(m.t==='hi'){if(banned.has(m.p.acc)){c.send({t:'kick',ban:true});setTimeout(()=>c.close(),300);return}c._pid=m.p.id;guests[c.peer]=c;roster[m.p.id]={...m.p,admin:!!(roomAdmin&&m.proof===roomAdmin)};push();pushBans();c.send({t:'rules',r:rules})}else if(m.t==='akick'){if(roomAdmin&&m.proof===roomAdmin)mod(m.act||'kick',m.id)}else if(m.t==='sreq'){if(roomAdmin&&m.proof===roomAdmin){fan({t:'sreq',a:c._pid},c.peer);onMsg({t:'sreq',a:c._pid})}}else if(m.t==='arules'){if(roomAdmin&&m.proof===roomAdmin)setRules(m.r)}else if((['cell','layer','sadd','smove','sdel','dim'].includes(m.t)&&blocked(c,'draw'))||(m.t==='roll'&&blocked(c,'dice'))){}else if(m.t==='chat'){const n=Date.now(),a=(c._ct||[]).filter((x:number)=>n-x<2000);if(a.length<6&&!blocked(c,'chat')){c._ct=[...a,n];if(m.e)m.e.chat=String(m.e.chat||'').slice(0,300);onMsg(m);fan(m,c.peer)}}else if(m.t==='music'){if(roster[c._pid]&&roster[c._pid].admin){onMsg(m);fan(m,c.peer)}}else if(m.t==='sres'){const r={...m,id:c._pid};if(m.to===me.id)onMsg(r);else route(r)}else if(m.t!=='kick'&&m.t!=='roster'){onMsg(m);fan(m,c.peer)}});
+        c.on('data',(m:any)=>{if(m.t==='hi'){if(banned.has(m.p.acc)){c.send({t:'kick',ban:true});setTimeout(()=>c.close(),300);return}c._pid=m.p.id;guests[c.peer]=c;roster[m.p.id]={...m.p,admin:!!(roomAdmin&&m.proof===roomAdmin)};push();pushBans();c.send({t:'rules',r:rules})}else if(m.t==='akick'){if(roomAdmin&&m.proof===roomAdmin)mod(m.act||'kick',m.id)}else if(m.t==='sreq'){if(roomAdmin&&m.proof===roomAdmin){fan({t:'sreq',a:c._pid},c.peer);onMsg({t:'sreq',a:c._pid})}}else if(m.t==='arules'){if(roomAdmin&&m.proof===roomAdmin)setRules(m.r)}else if((['cell','layer','sadd','smove','sdel','dim'].includes(m.t)&&blocked(c,'draw'))||(m.t==='roll'&&blocked(c,'dice'))){}else if(m.t==='chat'){const n=Date.now(),a=(c._ct||[]).filter((x:number)=>n-x<2000);if(a.length<6&&!blocked(c,'chat')){c._ct=[...a,n];if(m.e)m.e.chat=String(m.e.chat||'').slice(0,300);onMsg(m);fan(m,c.peer)}}else if(m.t==='note'){if(roster[c._pid]&&roster[c._pid].admin){onMsg(m);fan(m,c.peer)}}else if(m.t==='music'){if(roster[c._pid]&&roster[c._pid].admin){onMsg(m);fan(m,c.peer)}}else if(m.t==='sres'){const r={...m,id:c._pid};if(m.to===me.id)onMsg(r);else route(r)}else if(m.t!=='kick'&&m.t!=='roster'){onMsg(m);fan(m,c.peer)}});
         c.on('close',()=>{delete guests[c.peer];delete roster[c._pid];push()})})};
     const s=document.createElement('script');s.src=NET==='mqtt'?'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js':'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';s.onerror=()=>onMsg({t:'neterr',e:'Не удалось загрузить сетевую библиотеку (проверьте интернет или блокировщик).'});s.onload=me.mode==='join'?asGuest:asHost;document.head.appendChild(s);
     return {rules:(r:any)=>host?setRules(r):(hc&&hc.open&&hc.send({t:'arules',r,proof})),reqSheets:()=>{if(host)fan({t:'sreq',a:me.id});else if(hc&&hc.open)hc.send({t:'sreq',proof})},host:()=>host,kick:(id:string,act:string='kick')=>host?mod(act,id):(hc&&hc.open&&hc.send({t:'akick',id,act,proof})),send:(m:any)=>{if(host)m.t==='sres'?route(m):fan(m);else if(hc&&hc.open)hc.send(m)},close:()=>peer&&peer.destroy()};
@@ -288,19 +288,20 @@ function App(){
   const [size,setSize]=useState(30);
   const [chars,setChars]=useState<any[]>([newChar()]);
   const [cid,setCid]=useState('');
-  const [panel,setPanel]=useState(false);const [notice,setNotice]=useState('');const [sheets,setSheets]=useState<any>({});const [sv,setSv]=useState<string|null>(null);const [ptab,setPtab]=useState('sheet');const [track,setTrack]=useState<any>(null);const [vol,setVol]=useState(50);const [mOpen,setMOpen]=useState(false);const [murl,setMurl]=useState('');const [chatTxt,setChatTxt]=useState('');const [spam,setSpam]=useState(false);const [rules,setRules]=useState<any>({all:{draw:false,chat:false,dice:false},p:{}});const [chatOpen,setChatOpen]=useState(true);const [acct,setAcct]=useState<any>(null);const [snap,setSnap]=useState(false);const mf=useRef<any>(null);const [pl,setPl]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem('ttrpg-music')||'[]')}catch(e){return []}});const [bans,setBans]=useState<any>({l:[],log:[]});const [vcid,setVcid]=useState('');
+  const [panel,setPanel]=useState(false);const [notice,setNotice]=useState('');const [sheets,setSheets]=useState<any>({});const [sv,setSv]=useState<string|null>(null);const [ptab,setPtab]=useState('sheet');const [track,setTrack]=useState<any>(null);const [vol,setVol]=useState(50);const [mOpen,setMOpen]=useState(false);const [murl,setMurl]=useState('');const [chatTxt,setChatTxt]=useState('');const [spam,setSpam]=useState(false);const [rules,setRules]=useState<any>({all:{draw:false,chat:false,dice:false},p:{}});const [chatOpen,setChatOpen]=useState(true);const [acct,setAcct]=useState<any>(null);const [snap,setSnap]=useState(false);const [note,setNote]=useState<any>(saved?.note||{x:700,y:0,title:'Заметка',text:'',show:false,min:false});const mf=useRef<any>(null);const [pl,setPl]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem('ttrpg-music')||'[]')}catch(e){return []}});const [bans,setBans]=useState<any>({l:[],log:[]});const [vcid,setVcid]=useState('');
   const [log,setLog]=useState<any[]>([]);
   const [peers,setPeers]=useState<any[]>([]);
   const [curs,setCurs]=useState<any>({});
   const net=useRef<any>(null),vp=useRef<any>(null),cv=useRef<any>(null),st=useRef<any>({});
   const char=chars.find(c=>c.id===cid)||chars[0];
   const [w,h]=dim;
-  const board=useRef<any>({});board.current={layers,shapes,dim,chars};
+  const board=useRef<any>({});board.current={layers,shapes,dim,chars,note};
   const send=(m:any)=>net.current&&net.current.send(m);
   const [,tick]=useState(0);useEffect(()=>{const i=setInterval(()=>tick(n=>n+1),3000);return()=>clearInterval(i)},[]);
   const amAdmin=!!(me&&peers.some(p=>p.id===me.id&&p.admin));
   const lock=(k:string)=>!amAdmin&&!!(rules.all[k]||(me&&(rules.p[me.acc]||{})[k]));
   const sn=(v:number)=>snap?(Math.floor(v/CELL)+.5)*CELL:v;
+  const upNote=(p:any)=>{if(!amAdmin)return;setNote((n:any)=>({...n,...p}));send({t:'note',n:p})};
   const tg=(on:boolean,fn:()=>void)=><button onClick={fn} className={'w-9 h-5 rounded-full transition shrink-0 '+(on?'bg-red-500/80':'bg-neutral-700')}><i className={'block w-4 h-4 rounded-full bg-white transition-transform '+(on?'translate-x-[18px]':'translate-x-0.5')}/></button>;
   const playYt=(all:boolean)=>{const v=ytParse(murl);if(!v)return;const t={...v,k:Date.now()};setTrack(t);if(all)send({t:'music',v:t})};
   const stopAll=()=>{setTrack(null);send({t:'music',v:null})};
@@ -348,7 +349,7 @@ function App(){
     login0({id:m.id,color:m.color,room:m.room,name:m.name,ph,adm:!!proof});
   };
 
-  useEffect(()=>{try{localStorage.setItem('ttrpg',JSON.stringify({layers,shapes,dim}))}catch(e){}},[layers,shapes,dim]);
+  useEffect(()=>{try{localStorage.setItem('ttrpg',JSON.stringify({layers,shapes,dim,note}))}catch(e){}},[layers,shapes,dim,note]);
   useEffect(()=>{if(me)try{localStorage.setItem('ttrpg-chars-'+me.acc,JSON.stringify(chars))}catch(e){}},[chars,me]);
 
   useEffect(()=>{
@@ -366,12 +367,13 @@ function App(){
       else if(m.t==='kick'){setNotice(m.ban?'Вы забанены в этой комнате':'Вас исключили из комнаты');setMe(null)}
       else if(m.t==='sreq'){const b=board.current;net.current&&net.current.send({t:'sres',to:m.a,id:me.id,name:me.name,chars:b.chars})}
       else if(m.t==='neterr'){setNotice(m.e);setMe(null)}
+      else if(m.t==='note')setNote((n:any)=>({...n,...m.n}));
       else if(m.t==='rules')setRules(m.r);
       else if(m.t==='music')setTrack(m.v);
       else if(m.t==='bans')setBans({l:m.l,log:m.log});
       else if(m.t==='sres')setSheets((s:any)=>({...s,[m.id]:{name:m.name,chars:m.chars}}));
-      else if(m.t==='need'){const b=board.current;net.current&&net.current.send({t:'state',layers:b.layers,shapes:b.shapes,dim:b.dim})}
-      else if(m.t==='state'&&!st.current.synced){st.current.synced=true;setLayers(m.layers);setShapes(m.shapes);setDim(m.dim)}
+      else if(m.t==='need'){const b=board.current;net.current&&net.current.send({t:'state',layers:b.layers,shapes:b.shapes,dim:b.dim,note:b.note})}
+      else if(m.t==='state'&&!st.current.synced){st.current.synced=true;setLayers(m.layers);setShapes(m.shapes);setDim(m.dim);if(m.note)setNote(m.note)}
     },setPeers,st.current.proof);
     const ask=()=>net.current&&net.current.send({t:'need'});ask();setTimeout(ask,1500);setTimeout(ask,4000);
     return()=>{net.current&&net.current.close();setRules({all:{draw:false,chat:false,dice:false},p:{}})};
@@ -427,14 +429,15 @@ function App(){
     const s=st.current,p=wp(e),t=Date.now();
     if(me&&t-(s.t||0)>30){s.t=t;net.current&&net.current.send({t:'cur',id:me.id,x:p.x,y:p.y})}
     if(s.pan){const pn=s.pan,cx=e.clientX,cy=e.clientY;setView(v=>({...v,x:cx-pn.x,y:cy-pn.y}))}
+    else if(s.ndrag){const nd=s.ndrag,nx2=p.x-nd.dx,ny2=p.y-nd.dy;setNote((n:any)=>({...n,x:nx2,y:ny2}));if(t-(s.tn||0)>40){s.tn=t;send({t:'note',n:{x:nx2,y:ny2}})}}
     else if(s.drag){const dr=s.drag,nx=sn(p.x-dr.dx),ny=sn(p.y-dr.dy);if(t-(s.ts||0)>40){s.ts=t;send({t:'smove',id:dr.id,x:nx,y:ny})}setShapes(a=>a.map(o=>o.id===dr.id?{...o,x:nx,y:ny}:o))}
     else if(s.draw)setCell(Math.floor(p.x/CELL),Math.floor(p.y/CELL),tool==='brush'?color:null);
   };
-  const up=(e:any)=>{const s=st.current,d=s.drag;
+  const up=(e:any)=>{const s=st.current,d=s.drag;const nd=s.ndrag;if(nd){const q=wp(e);send({t:'note',n:{x:q.x-nd.dx,y:q.y-nd.dy}})}
     if(d){const p=wp(e),x=sn(p.x-d.dx),y=sn(p.y-d.dy);
       if(x<0||y<0||x>w*CELL||y>h*CELL){setShapes(a=>a.filter(o=>o.id!==d.id));send({t:'sdel',id:d.id})}
       else send({t:'smove',id:d.id,x,y})}
-    s.pan=s.drag=s.draw=null};
+    s.pan=s.drag=s.draw=s.ndrag=null};
 
   const roll=(label:string,sides:number,bonus:number|null=null)=>{if(lock('dice'))return;const nw=Date.now(),rt=(st.current.rts||[]).filter((x:number)=>nw-x<2000);if(rt.length>=6)return;st.current.rts=[...rt,nw];
     if(!me)return;const r=1+Math.floor(Math.random()*sides),b=bonus||0;
@@ -450,6 +453,13 @@ function App(){
     <div ref={vp} className="absolute inset-0 cursor-crosshair" style={{touchAction:'none'}} onPointerDown={down} onPointerMove={move} onPointerUp={up} onContextMenu={e=>e.preventDefault()}>
       <div className="absolute left-0 top-0" style={{width:w*CELL,height:h*CELL,transform:`translate(${view.x}px,${view.y}px) scale(${view.k})`,transformOrigin:'0 0'}}>
         <canvas ref={cv} className="absolute left-0 top-0"/>
+        {note.show&&<div className="absolute rounded-2xl bg-neutral-900/90 text-neutral-200 select-text" style={{left:note.x,top:note.y,width:260}} onPointerDown={e=>{if(e.button===0&&!st.current.space)e.stopPropagation()}}>
+          <div className={'flex items-center gap-2 px-4 pt-3 pb-2 '+(amAdmin?'cursor-grab':'')} onPointerDown={e=>{if(!amAdmin||e.button!==0||st.current.space)return;e.stopPropagation();vp.current.setPointerCapture(e.pointerId);const p=wp(e);st.current.ndrag={dx:p.x-note.x,dy:p.y-note.y}}}>
+            {amAdmin?<input value={note.title} onChange={e=>upNote({title:e.target.value})} onPointerDown={e=>e.stopPropagation()} className="flex-1 min-w-0 bg-transparent text-sm outline-none"/>:<span className="flex-1 text-sm">{note.title}</span>}
+            {amAdmin&&<button className="text-xs text-neutral-500 hover:text-white" onPointerDown={e=>e.stopPropagation()} onClick={()=>upNote({min:!note.min})}>{note.min?'▴':'▾'}</button>}
+          </div>
+          {!note.min&&(amAdmin?<textarea value={note.text} onChange={e=>upNote({text:e.target.value})} rows={8} placeholder="Заметка для игроков…" className="w-full bg-transparent px-4 pb-4 text-sm outline-none resize-none placeholder-neutral-600"/>:<div className="px-4 pb-4 text-sm whitespace-pre-wrap text-neutral-300">{note.text||'—'}</div>)}
+        </div>}
         {vis[3]&&shapes.map(o=><svg key={o.id} width={o.size} height={o.size} viewBox="0 0 10 10" className="absolute cursor-grab" style={{left:o.x-o.size/2,top:o.y-o.size/2,touchAction:'none',opacity:(o.x<0||o.y<0||o.x>w*CELL||o.y>h*CELL)?.3:1}}
           onPointerDown={e=>{if(e.button!==0||st.current.space||lock('draw'))return;e.stopPropagation();vp.current.setPointerCapture(e.pointerId);const p=wp(e);st.current.drag={id:o.id,dx:p.x-o.x,dy:p.y-o.y}}}
           onDoubleClick={()=>{if(lock('draw'))return;setShapes(a=>a.filter(s=>s.id!==o.id));send({t:'sdel',id:o.id})}}>
@@ -480,7 +490,7 @@ function App(){
       </div>)}
     </Plate>
 
-    <Plate className="left-4 top-4 px-3 py-2 text-sm text-neutral-400 flex items-center">{numIn(0)}<span>×</span>{numIn(1)}</Plate>
+    <Plate className="left-4 top-4 px-3 py-2 text-sm text-neutral-400 flex items-center">{numIn(0)}<span>×</span>{numIn(1)}{amAdmin&&<button onClick={()=>upNote({show:!note.show})} className="ml-3 text-xs text-neutral-500 hover:text-white">заметка</button>}</Plate>
 
     <div className="absolute top-4 flex items-center gap-3 transition-all" style={{right:panel?404:16}}>
       <Plate className="!relative px-3 py-2 flex gap-3 text-xs">
