@@ -29,7 +29,7 @@ const shapeEl=(t:string,c:string)=>{
   return P('5,0 10,10 0,10');
 };
 // Транспорт для комнат: 'mqtt' (публичные MQTT-брокеры, без VPN чаще всего) или 'peerjs'
-const NET='mqtt';
+const NET='peerjs';
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081'];
 function MPeer(id?:string){
   const self:any={open:false,destroyed:false,isHost:false,alive:false};
