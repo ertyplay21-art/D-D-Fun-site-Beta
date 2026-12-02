@@ -29,7 +29,12 @@ const shapeEl=(t:string,c:string)=>{
   return P('5,0 10,10 0,10');
 };
 // Транспорт для комнат: 'mqtt' (публичные MQTT-брокеры, без VPN чаще всего) или 'peerjs'
-const NET='mqtt';
+const NET='peerjs';
+const PCFG={config:{iceServers:[
+  {urls:'stun:stun.l.google.com:19302'},
+  {urls:'stun:stun1.l.google.com:19302'},
+  {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}
+]}};
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081'];
 function MPeer(id?:string){
   const self:any={open:false,destroyed:false,isHost:false,alive:false};
@@ -115,11 +120,11 @@ function createNet(me:any,onMsg:(m:any)=>void,onPres:(p:any[])=>void,proof:strin
     const pushBans=()=>{const m={t:'bans',l:Array.from(banned.entries()).map(([acc,name])=>({acc,name})),log:modlog.slice(-30)};for(const k in guests){const g=guests[k];if(roster[g._pid]&&roster[g._pid].admin&&g.open)g.send(m)}onMsg(m)};
     const mod=(act:string,id:string)=>{if(act==='unban'){const n=banned.get(id);banned.delete(id);modlog.push('Разбан: '+n)}else kick(id,act==='ban');pushBans()};
     const push=()=>{const l=Object.values(roster);onPres(l as any[]);fan({t:'roster',l})};
-    const asGuest=()=>{const P=NET==='mqtt'?MPeer:(window as any).Peer;peer=new P();peer.on('error',(e:any)=>{onMsg({t:'neterr',e:e.type==='peer-unavailable'?'Комната не найдена. Проверьте код или попросите хозяина создать комнату.':'Нет связи с игровым сервером. Проверьте интернет или попробуйте позже.'})});
+    const asGuest=()=>{const P=NET==='mqtt'?MPeer:(window as any).Peer;peer=new P(undefined,PCFG);peer.on('error',(e:any)=>{onMsg({t:'neterr',e:e.type==='peer-unavailable'?'Комната не найдена. Проверьте код или попросите хозяина создать комнату.':'Нет связи с игровым сервером. Проверьте интернет или попробуйте позже.'})});
       peer.on('open',()=>{hc=peer.connect(hid,{reliable:true});setTimeout(()=>{if(peer&&!peer.destroyed&&hc&&!hc.open)onMsg({t:'neterr',e:'Не удалось подключиться к комнате.'})},12000);
         hc.on('open',()=>hc.send({t:'hi',p:me,proof}));hc.on('close',()=>{if(peer&&!peer.destroyed)onMsg({t:'neterr',e:'Хозяин вышел из комнаты.'})});
         hc.on('data',(m:any)=>m.t==='roster'?onPres(m.l):onMsg(m))})};
-    const asHost=()=>{const P=NET==='mqtt'?MPeer:(window as any).Peer;peer=new P(hid);
+    const asHost=()=>{const P=NET==='mqtt'?MPeer:(window as any).Peer;peer=new P(hid,PCFG);
       peer.on('error',(e:any)=>{if(e.type==='unavailable-id'){if(me.mode==='create'){onMsg({t:'neterr',e:'Этот код уже занят. Попробуйте другой.'});peer.destroy()}else{peer.destroy();asGuest()}}else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){onMsg({t:'neterr',e:'Нет связи с игровым сервером. Проверьте интернет или попробуйте позже.'})}});
       peer.on('open',()=>{host=true;roomAdmin=proof;roster[me.id]={...me,admin:true};push()});
       peer.on('connection',(c:any)=>{
