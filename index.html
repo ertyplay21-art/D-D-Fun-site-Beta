@@ -4,10 +4,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tabletop</title>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config={theme:{extend:{colors:{neutral:{50:'rgb(var(--n50) / <alpha-value>)',100:'rgb(var(--n100) / <alpha-value>)',200:'rgb(var(--n200) / <alpha-value>)',300:'rgb(var(--n300) / <alpha-value>)',400:'rgb(var(--n400) / <alpha-value>)',500:'rgb(var(--n500) / <alpha-value>)',600:'rgb(var(--n600) / <alpha-value>)',700:'rgb(var(--n700) / <alpha-value>)',800:'rgb(var(--n800) / <alpha-value>)',900:'rgb(var(--n900) / <alpha-value>)',950:'rgb(var(--n950) / <alpha-value>)'}}}}}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
-<style>:root{color-scheme:dark}html,body,#root{height:100%;margin:0;background:#171719;font-family:Inter,system-ui,sans-serif;overflow:hidden}input,textarea,button{font:inherit;color:inherit}input[type=color]{background:none;border:0;padding:0;width:20px;height:20px}</style>
+<style>:root{color-scheme:dark;--n50:250 250 250;--n100:245 245 245;--n200:229 229 229;--n300:212 212 212;--n400:163 163 163;--n500:115 115 115;--n600:82 82 82;--n700:64 64 64;--n800:38 38 38;--n900:23 23 23;--n950:10 10 10;--bg:23 23 25;--cv:32 32 35}
+:root[data-theme=light]{color-scheme:light;--n50:10 10 10;--n100:23 23 23;--n200:38 38 38;--n300:64 64 64;--n400:82 82 82;--n500:115 115 115;--n600:163 163 163;--n700:212 212 212;--n800:229 229 229;--n900:245 245 245;--n950:250 250 250;--bg:232 232 236;--cv:250 250 252}
+:root[data-theme=night]{--n50:248 250 252;--n100:241 245 249;--n200:226 232 240;--n300:203 213 225;--n400:148 163 184;--n500:100 116 139;--n600:71 85 105;--n700:51 65 85;--n800:30 41 59;--n900:15 23 42;--n950:2 6 23;--bg:9 14 28;--cv:18 27 46}
+:root[data-theme=warm]{--n50:250 250 249;--n100:245 245 244;--n200:231 229 228;--n300:214 211 209;--n400:168 162 158;--n500:120 113 108;--n600:87 83 78;--n700:68 64 60;--n800:41 37 36;--n900:28 25 23;--n950:12 10 9;--bg:24 21 19;--cv:38 34 31}
+:root[data-theme=light] .text-white,:root[data-theme=light] .hover\:text-white:hover{color:#000}
+:root[data-theme=light] .hover\:bg-white:hover{background:#000}
+:root[data-lt] .text-white,:root[data-lt] .hover\:text-white:hover{color:#000}
+:root[data-lt] .hover\:bg-white:hover{background:#000}
+:root[data-lt]{color-scheme:light}html,body,#root{height:100%;margin:0;background:rgb(var(--bg));font-family:Inter,system-ui,sans-serif;overflow:hidden}input,textarea,button{font:inherit;color:inherit}input[type=color]{background:none;border:0;padding:0;width:20px;height:20px}</style>
 </head><body><div id="root"></div>
 <script type="text/plain" id="src">
 const {useState,useRef,useEffect,useMemo}=React;
@@ -16,6 +25,21 @@ const SB_URL='',SB_KEY='';
 // Хеш админ-пароля (см. подсказку при входе с админ-паролем). Пусто = админа нет.
 const ADMIN_HASH='';
 const CELL=32;
+const h2r=(h:string)=>{const n=parseInt(h.slice(1),16);return [(n>>16)&255,(n>>8)&255,n&255]};
+const mixc=(a:number[],b:number[],t:number)=>a.map((v,i)=>Math.round(v+(b[i]-v)*t));
+const CK=['50','100','200','300','400','500','600','700','800','900','950'];
+const clearCust=()=>{const d=document.documentElement;CK.forEach(k=>d.style.removeProperty('--n'+k));d.style.removeProperty('--bg');d.style.removeProperty('--cv');d.removeAttribute('data-lt')};
+const applyCust=(c:any)=>{
+  const base=h2r(c.base),tx=h2r(c.text),d=document.documentElement;
+  const dark=(0.299*base[0]+0.587*base[1]+0.114*base[2])/255<.5;
+  const st:any={50:1,100:.97,200:.92,300:.8,400:.62,500:.42,600:.28,700:.16,800:.08};
+  for(const k in st)d.style.setProperty('--n'+k,mixc(base,tx,st[k]).join(' '));
+  d.style.setProperty('--n900',base.join(' '));
+  d.style.setProperty('--n950',mixc(base,dark?[0,0,0]:[255,255,255],dark?.45:.6).join(' '));
+  d.style.setProperty('--bg',mixc(base,[0,0,0],dark?.35:.06).join(' '));
+  d.style.setProperty('--cv',h2r(c.field).join(' '));
+  if(dark)d.removeAttribute('data-lt');else d.setAttribute('data-lt','1');
+};
 const shapeEl=(t:string,c:string)=>{
   const P=(pts:string)=><polygon points={pts} fill={c}/>;
   if(t==='circle')return <circle cx="5" cy="5" r="5" fill={c}/>;
@@ -222,6 +246,20 @@ function Sheet({c,set,roll}:any){
   </div>;
 }
 
+function PixelNote({n,admin,color,erase,onPaint}:any){
+  const ref=useRef<any>(null),dr=useRef(false);
+  const S=14;
+  useEffect(()=>{const c=ref.current;c.width=n.w*S;c.height=n.h*S;const g=c.getContext('2d');
+    g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,0,c.width,c.height);
+    for(const k in n.cells){const [x,y]=k.split(',').map(Number);if(x<n.w&&y<n.h){g.fillStyle=n.cells[k];g.fillRect(x*S,y*S,S,S)}}
+    g.strokeStyle='rgba(128,128,128,.25)';g.beginPath();
+    for(let x=0;x<=n.w;x++){g.moveTo(x*S+.5,0);g.lineTo(x*S+.5,n.h*S)}
+    for(let y=0;y<=n.h;y++){g.moveTo(0,y*S+.5);g.lineTo(n.w*S,y*S+.5)}
+    g.stroke()},[n.cells,n.w,n.h]);
+  const at=(e:any)=>{const r=ref.current.getBoundingClientRect();const x=Math.floor((e.clientX-r.left)/r.width*n.w),y=Math.floor((e.clientY-r.top)/r.height*n.h);if(x>=0&&y>=0&&x<n.w&&y<n.h)onPaint(x,y,erase?null:color)};
+  return <canvas ref={ref} className={'block w-full rounded-md '+(admin?'cursor-crosshair':'')} style={{touchAction:'none'}} onPointerDown={e=>{if(!admin||e.button!==0)return;e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);dr.current=true;at(e)}} onPointerMove={e=>{if(dr.current)at(e)}} onPointerUp={()=>{dr.current=false}}/>;
+}
+
 function Login({onGo,init}:any){
   const [name,setName]=useState(init.name),[color,setColor]=useState(init.color);
   const accs:any[]=(()=>{try{return JSON.parse(localStorage.getItem('ttrpg-accs')||'[]')}catch(e){return []}})();
@@ -297,20 +335,32 @@ function App(){
   const [size,setSize]=useState(30);
   const [chars,setChars]=useState<any[]>([newChar()]);
   const [cid,setCid]=useState('');
-  const [panel,setPanel]=useState(false);const [notice,setNotice]=useState('');const [sheets,setSheets]=useState<any>({});const [sv,setSv]=useState<string|null>(null);const [ptab,setPtab]=useState('sheet');const [track,setTrack]=useState<any>(null);const [vol,setVol]=useState(50);const [mOpen,setMOpen]=useState(false);const [murl,setMurl]=useState('');const [chatTxt,setChatTxt]=useState('');const [spam,setSpam]=useState(false);const [rules,setRules]=useState<any>({all:{draw:false,chat:false,dice:false},p:{}});const [chatOpen,setChatOpen]=useState(true);const [acct,setAcct]=useState<any>(null);const [snap,setSnap]=useState(false);const [note,setNote]=useState<any>(saved?.note||{x:700,y:0,title:'Заметка',text:'',show:false,min:false});const mf=useRef<any>(null);const [pl,setPl]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem('ttrpg-music')||'[]')}catch(e){return []}});const [bans,setBans]=useState<any>({l:[],log:[]});const [vcid,setVcid]=useState('');
+  const [panel,setPanel]=useState(false);const [notice,setNotice]=useState('');const [sheets,setSheets]=useState<any>({});const [sv,setSv]=useState<string|null>(null);const [ptab,setPtab]=useState('sheet');const [track,setTrack]=useState<any>(null);const [vol,setVol]=useState(50);const [mOpen,setMOpen]=useState(false);const [murl,setMurl]=useState('');const [chatTxt,setChatTxt]=useState('');const [spam,setSpam]=useState(false);const [rules,setRules]=useState<any>({all:{draw:false,chat:false,dice:false},p:{}});const [chatOpen,setChatOpen]=useState(true);const [acct,setAcct]=useState<any>(null);const [snap,setSnap]=useState(false);
+  const [notes,setNotes]=useState<any[]>(saved?.notes||(saved?.note?[{id:'n0',kind:'text',...saved.note}]:[]));
+  const [opts,setOpts]=useState(false);
+  const [cust,setCust]=useState<any>(()=>{try{const v=localStorage.getItem('ttrpg-cust');if(v)return JSON.parse(v)}catch(e){}return {base:'#171719',text:'#e5e5e5',field:'#202023'}});
+  const [fieldOp,setFieldOp]=useState<number>(()=>{try{return +(localStorage.getItem('ttrpg-fo')||100)}catch(e){return 100}});
+  const [bgDim,setBgDim]=useState<number>(()=>{try{return +(localStorage.getItem('ttrpg-bd')||0)}catch(e){return 0}});
+  const [theme,setTheme]=useState<string>(()=>{try{return localStorage.getItem('ttrpg-theme')||'dark'}catch(e){return 'dark'}});
+  const [bg,setBg]=useState<string>(()=>{try{return localStorage.getItem('ttrpg-bg')||''}catch(e){return ''}});
+  useEffect(()=>{document.documentElement.setAttribute('data-theme',theme);if(theme==='custom')applyCust(cust);else clearCust();try{localStorage.setItem('ttrpg-theme',theme);localStorage.setItem('ttrpg-cust',JSON.stringify(cust))}catch(e){}},[theme,cust]);const mf=useRef<any>(null);const [pl,setPl]=useState<any[]>(()=>{try{return JSON.parse(localStorage.getItem('ttrpg-music')||'[]')}catch(e){return []}});const [bans,setBans]=useState<any>({l:[],log:[]});const [vcid,setVcid]=useState('');
   const [log,setLog]=useState<any[]>([]);
   const [peers,setPeers]=useState<any[]>([]);
   const [curs,setCurs]=useState<any>({});
   const net=useRef<any>(null),vp=useRef<any>(null),cv=useRef<any>(null),st=useRef<any>({});
   const char=chars.find(c=>c.id===cid)||chars[0];
   const [w,h]=dim;
-  const board=useRef<any>({});board.current={layers,shapes,dim,chars,note};
+  const board=useRef<any>({});board.current={layers,shapes,dim,chars,notes};
   const send=(m:any)=>net.current&&net.current.send(m);
   const [,tick]=useState(0);useEffect(()=>{const i=setInterval(()=>tick(n=>n+1),3000);return()=>clearInterval(i)},[]);
   const amAdmin=!!(me&&peers.some(p=>p.id===me.id&&p.admin));
   const lock=(k:string)=>!amAdmin&&!!(rules.all[k]||(me&&(rules.p[me.acc]||{})[k]));
   const sn=(v:number)=>snap?(Math.floor(v/CELL)+.5)*CELL:v;
-  const upNote=(p:any)=>{if(!amAdmin)return;setNote((n:any)=>({...n,...p}));send({t:'note',n:p})};
+  const upNote=(id:string,p:any)=>{if(!amAdmin)return;setNotes((a:any[])=>a.map(o=>o.id===id?{...o,...p}:o));send({t:'note',op:'set',id,n:p})};
+  const addNote=(kind:string)=>{if(!amAdmin)return;const n:any={id:uid(),kind,x:w*CELL+60+notes.length*24,y:notes.length*24,title:kind==='pixel'?'Карта':'Заметка',text:'',show:true,min:false};if(kind==='pixel'){n.w=16;n.h=16;n.cells={}}setNotes((a:any[])=>[...a,n]);send({t:'note',op:'add',n})};
+  const delNote=(id:string)=>{if(!amAdmin)return;setNotes((a:any[])=>a.filter(o=>o.id!==id));send({t:'note',op:'del',id})};
+  const npx=(id:string,x:number,y:number,c:string|null)=>{if(!amAdmin)return;const k=x+','+y;setNotes((a:any[])=>a.map(o=>{if(o.id!==id)return o;if((o.cells||{})[k]===(c||undefined))return o;const cc={...(o.cells||{})};if(c)cc[k]=c;else delete cc[k];return {...o,cells:cc}}));send({t:'note',op:'px',id,k,c})};
+  const pickBg=(f:File)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1920/Math.max(im.width,im.height)),cv2=document.createElement('canvas');cv2.width=im.width*k;cv2.height=im.height*k;const cx=cv2.getContext('2d');if(cx)cx.drawImage(im,0,0,cv2.width,cv2.height);const u=cv2.toDataURL('image/jpeg',.75);setBg(u);try{localStorage.setItem('ttrpg-bg',u)}catch(e){}};im.src=r.result as string};r.readAsDataURL(f)};
   const tg=(on:boolean,fn:()=>void)=><button onClick={fn} className={'w-9 h-5 rounded-full transition shrink-0 '+(on?'bg-red-500/80':'bg-neutral-700')}><i className={'block w-4 h-4 rounded-full bg-white transition-transform '+(on?'translate-x-[18px]':'translate-x-0.5')}/></button>;
   const playYt=(all:boolean)=>{const v=ytParse(murl);if(!v)return;const t={...v,k:Date.now()};setTrack(t);if(all)send({t:'music',v:t})};
   const stopAll=()=>{setTrack(null);send({t:'music',v:null})};
@@ -358,7 +408,7 @@ function App(){
     login0({id:m.id,color:m.color,room:m.room,name:m.name,ph,adm:!!proof});
   };
 
-  useEffect(()=>{try{localStorage.setItem('ttrpg',JSON.stringify({layers,shapes,dim,note}))}catch(e){}},[layers,shapes,dim,note]);
+  useEffect(()=>{try{localStorage.setItem('ttrpg',JSON.stringify({layers,shapes,dim,notes}))}catch(e){}},[layers,shapes,dim,notes]);
   useEffect(()=>{if(me)try{localStorage.setItem('ttrpg-chars-'+me.acc,JSON.stringify(chars))}catch(e){}},[chars,me]);
 
   useEffect(()=>{
@@ -377,13 +427,13 @@ function App(){
       else if(m.t==='sreq'){const b=board.current;net.current&&net.current.send({t:'sres',to:m.a,id:me.id,name:me.name,chars:b.chars})}
       else if(m.t==='neterr'){setNotice(m.e);setMe(null)}
       else if(m.t==='lkick'){if(me&&m.id===me.id){setNotice(m.ban?'Вы забанены в этой комнате':'Вас исключили из комнаты');setMe(null)}}
-      else if(m.t==='note')setNote((n:any)=>({...n,...m.n}));
+      else if(m.t==='note')setNotes((a:any[])=>{if(m.op==='add')return a.some(o=>o.id===m.n.id)?a:[...a,m.n];if(m.op==='del')return a.filter(o=>o.id!==m.id);if(m.op==='px')return a.map(o=>{if(o.id!==m.id)return o;const cc={...(o.cells||{})};if(m.c)cc[m.k]=m.c;else delete cc[m.k];return {...o,cells:cc}});return a.map(o=>o.id===m.id?{...o,...m.n}:o)});
       else if(m.t==='rules')setRules(m.r);
       else if(m.t==='music')setTrack(m.v);
       else if(m.t==='bans')setBans({l:m.l,log:m.log});
       else if(m.t==='sres'){if(!m.to||m.to===me.id)setSheets((s:any)=>({...s,[m.id]:{name:m.name,chars:m.chars}}))}
-      else if(m.t==='need'){const b=board.current;net.current&&net.current.send({t:'state',layers:b.layers,shapes:b.shapes,dim:b.dim,note:b.note})}
-      else if(m.t==='state'&&!st.current.synced){st.current.synced=true;setLayers(m.layers);setShapes(m.shapes);setDim(m.dim);if(m.note)setNote(m.note)}
+      else if(m.t==='need'){const b=board.current;net.current&&net.current.send({t:'state',layers:b.layers,shapes:b.shapes,dim:b.dim,notes:b.notes})}
+      else if(m.t==='state'&&!st.current.synced){st.current.synced=true;setLayers(m.layers);setShapes(m.shapes);setDim(m.dim);if(m.notes)setNotes(m.notes)}
     },setPeers,st.current.proof);
     const ask=()=>net.current&&net.current.send({t:'need'});ask();setTimeout(ask,1500);setTimeout(ask,4000);
     return()=>{net.current&&net.current.close();setRules({all:{draw:false,chat:false,dice:false},p:{}})};
@@ -402,13 +452,13 @@ function App(){
 
   useEffect(()=>{
     const c=cv.current;c.width=w*CELL;c.height=h*CELL;const g=c.getContext('2d');
-    g.fillStyle='#202023';g.fillRect(0,0,c.width,c.height);
+    g.fillStyle='rgb('+(getComputedStyle(document.documentElement).getPropertyValue('--cv')||'32 32 35').trim().replace(/ /g,',')+')';g.fillRect(0,0,c.width,c.height);
     layers.forEach((l:any,i:number)=>{if(!vis[i])return;for(const k in l){const [x,y]=k.split(',').map(Number);if(x<w&&y<h){g.fillStyle=l[k];g.fillRect(x*CELL,y*CELL,CELL,CELL)}}});
-    g.strokeStyle='rgba(255,255,255,.06)';g.beginPath();
+    g.strokeStyle='rgba(128,128,128,.2)';g.beginPath();
     for(let x=0;x<=w;x++){g.moveTo(x*CELL+.5,0);g.lineTo(x*CELL+.5,h*CELL)}
     for(let y=0;y<=h;y++){g.moveTo(0,y*CELL+.5);g.lineTo(w*CELL,y*CELL+.5)}
     g.stroke();
-  },[layers,vis,dim]);
+  },[layers,vis,dim,theme,cust]);
 
   const wp=(e:any)=>{const r=vp.current.getBoundingClientRect();return {x:(e.clientX-r.left-view.x)/view.k,y:(e.clientY-r.top-view.y)/view.k}};
   const setCell=(x:number,y:number,col:string|null)=>{
@@ -439,11 +489,11 @@ function App(){
     const s=st.current,p=wp(e),t=Date.now();
     if(me&&t-(s.t||0)>30){s.t=t;net.current&&net.current.send({t:'cur',id:me.id,x:p.x,y:p.y})}
     if(s.pan){const pn=s.pan,cx=e.clientX,cy=e.clientY;setView(v=>({...v,x:cx-pn.x,y:cy-pn.y}))}
-    else if(s.ndrag){const nd=s.ndrag,nx2=p.x-nd.dx,ny2=p.y-nd.dy;setNote((n:any)=>({...n,x:nx2,y:ny2}));if(t-(s.tn||0)>40){s.tn=t;send({t:'note',n:{x:nx2,y:ny2}})}}
+    else if(s.ndrag){const nd=s.ndrag,nx2=p.x-nd.dx,ny2=p.y-nd.dy;setNotes((a:any[])=>a.map(o=>o.id===nd.id?{...o,x:nx2,y:ny2}:o));if(t-(s.tn||0)>40){s.tn=t;send({t:'note',op:'set',id:nd.id,n:{x:nx2,y:ny2}})}}
     else if(s.drag){const dr=s.drag,nx=sn(p.x-dr.dx),ny=sn(p.y-dr.dy);if(t-(s.ts||0)>40){s.ts=t;send({t:'smove',id:dr.id,x:nx,y:ny})}setShapes(a=>a.map(o=>o.id===dr.id?{...o,x:nx,y:ny}:o))}
     else if(s.draw)setCell(Math.floor(p.x/CELL),Math.floor(p.y/CELL),tool==='brush'?color:null);
   };
-  const up=(e:any)=>{const s=st.current,d=s.drag;const nd=s.ndrag;if(nd){const q=wp(e);send({t:'note',n:{x:q.x-nd.dx,y:q.y-nd.dy}})}
+  const up=(e:any)=>{const s=st.current,d=s.drag;const nd=s.ndrag;if(nd){const q=wp(e);send({t:'note',op:'set',id:nd.id,n:{x:q.x-nd.dx,y:q.y-nd.dy}})}
     if(d){const p=wp(e),x=sn(p.x-d.dx),y=sn(p.y-d.dy);
       if(x<0||y<0||x>w*CELL||y>h*CELL){setShapes(a=>a.filter(o=>o.id!==d.id));send({t:'sdel',id:d.id})}
       else send({t:'smove',id:d.id,x,y})}
@@ -460,10 +510,18 @@ function App(){
 
   const tools=[...tools0,['diamond','◇'],['star','☆'],['hex','⬡'],['cross','✚'],['heart','♡'],['pent','⬠']];
   return <div className="h-full w-full text-neutral-200 select-none">
-    <div ref={vp} className="absolute inset-0 cursor-crosshair" style={{touchAction:'none'}} onPointerDown={down} onPointerMove={move} onPointerUp={up} onContextMenu={e=>e.preventDefault()}>
+    <div ref={vp} className="absolute inset-0 cursor-crosshair" style={{touchAction:'none',backgroundImage:bg?`linear-gradient(rgba(0,0,0,${bgDim/100}),rgba(0,0,0,${bgDim/100})),url(${bg})`:undefined,backgroundSize:'cover',backgroundPosition:'center'}} onPointerDown={down} onPointerMove={move} onPointerUp={up} onContextMenu={e=>e.preventDefault()}>
       <div className="absolute left-0 top-0" style={{width:w*CELL,height:h*CELL,transform:`translate(${view.x}px,${view.y}px) scale(${view.k})`,transformOrigin:'0 0'}}>
-        <canvas ref={cv} className="absolute left-0 top-0"/>
-        {note.show&&<div className="absolute rounded-2xl bg-neutral-900/90 text-neutral-200 select-text" style={{left:note.x,top:note.y,width:260}} onPointerDown={e=>{if(e.button===0&&!st.current.space)e.stopPropagation()}}>
+        <canvas ref={cv} className="absolute left-0 top-0" style={{opacity:fieldOp/100}}/>
+        {notes.filter((n:any)=>n.show).map((n:any)=><div key={n.id} className="absolute rounded-2xl bg-neutral-900/90 text-neutral-200 select-text ring-1 ring-neutral-500/30" style={{left:n.x,top:n.y,width:n.kind==='pixel'?n.w*14+32:260}} onPointerDown={e=>{if(e.button===0&&!st.current.space)e.stopPropagation()}}>
+          <div title={amAdmin?'Перетащить':''} className={'flex items-center gap-2 px-3 py-2 rounded-t-2xl '+(amAdmin?'bg-neutral-500/20 hover:bg-neutral-500/30 cursor-grab':'')} onPointerDown={e=>{if(!amAdmin||e.button!==0||st.current.space)return;e.stopPropagation();vp.current.setPointerCapture(e.pointerId);const p=wp(e);st.current.ndrag={id:n.id,dx:p.x-n.x,dy:p.y-n.y}}}>
+            {amAdmin&&<span className="text-neutral-400 text-base leading-none select-none">⠿</span>}
+            {amAdmin?<input value={n.title} onChange={e=>upNote(n.id,{title:e.target.value})} onPointerDown={e=>e.stopPropagation()} className="flex-1 min-w-0 bg-transparent text-sm outline-none"/>:<span className="flex-1 text-sm">{n.title}</span>}
+            {amAdmin&&<button className="text-xs text-neutral-400 hover:text-white" onPointerDown={e=>e.stopPropagation()} onClick={()=>upNote(n.id,{min:!n.min})}>{n.min?'▴':'▾'}</button>}
+          </div>
+          {!n.min&&(n.kind==='pixel'?<div className="px-4 pb-4 pt-1"><PixelNote n={n} admin={amAdmin} color={color} erase={tool==='erase'} onPaint={(x:number,y:number,c:string|null)=>npx(n.id,x,y,c)}/></div>:(amAdmin?<textarea value={n.text} onChange={e=>upNote(n.id,{text:e.target.value})} rows={8} placeholder="Заметка для игроков…" className="w-full bg-transparent px-4 pb-4 text-sm outline-none resize-none placeholder-neutral-600"/>:<div className="px-4 pb-4 text-sm whitespace-pre-wrap text-neutral-300">{n.text||'—'}</div>))}
+        </div>)}
+        {false&&<div className="absolute rounded-2xl bg-neutral-900/90 text-neutral-200 select-text" style={{left:note.x,top:note.y,width:260}} onPointerDown={e=>{if(e.button===0&&!st.current.space)e.stopPropagation()}}>
           <div className={'flex items-center gap-2 px-4 pt-3 pb-2 '+(amAdmin?'cursor-grab':'')} onPointerDown={e=>{if(!amAdmin||e.button!==0||st.current.space)return;e.stopPropagation();vp.current.setPointerCapture(e.pointerId);const p=wp(e);st.current.ndrag={dx:p.x-note.x,dy:p.y-note.y}}}>
             {amAdmin?<input value={note.title} onChange={e=>upNote({title:e.target.value})} onPointerDown={e=>e.stopPropagation()} className="flex-1 min-w-0 bg-transparent text-sm outline-none"/>:<span className="flex-1 text-sm">{note.title}</span>}
             {amAdmin&&<button className="text-xs text-neutral-500 hover:text-white" onPointerDown={e=>e.stopPropagation()} onClick={()=>upNote({min:!note.min})}>{note.min?'▴':'▾'}</button>}
@@ -500,14 +558,14 @@ function App(){
       </div>)}
     </Plate>
 
-    <Plate className="left-4 top-4 px-3 py-2 text-sm text-neutral-400 flex items-center">{numIn(0)}<span>×</span>{numIn(1)}{amAdmin&&<button onClick={()=>upNote({show:!note.show})} className="ml-3 text-xs text-neutral-500 hover:text-white">заметка</button>}</Plate>
+    <Plate className="left-4 top-4 px-3 py-2 text-sm text-neutral-400 flex items-center">{numIn(0)}<span>×</span>{numIn(1)}</Plate>
 
     <div className="absolute top-4 flex items-center gap-3 transition-all" style={{right:panel?404:16}}>
       <Plate className="!relative px-3 py-2 flex gap-3 text-xs">
         {me&&me.room&&<button onClick={()=>navigator.clipboard&&navigator.clipboard.writeText(me.room)} className="text-neutral-500 hover:text-white">комната <b className="text-neutral-200 font-medium">{me.room}</b> ⧉</button>}
         {peers.map(p=><span key={p.id} className="flex items-center gap-1.5"><i className="w-2 h-2 rounded-full" style={{background:p.color}}/>{p.name}{p.admin&&<span className="text-amber-400">★</span>}<span className="text-neutral-600">#{p.tag}</span>{amAdmin&&p.id!==me.id&&!p.admin&&<button className="text-neutral-600 hover:text-red-400" onClick={()=>net.current.kick(p.id)}>✕</button>}</span>)}
       </Plate>
-      <Plate className="!relative"><Ghost on={panel&&ptab==='sheet'} onClick={()=>{if(panel&&ptab==='sheet')setPanel(false);else{setPtab('sheet');setPanel(true)}}}>Бланк</Ghost>{amAdmin&&<Ghost on={panel&&ptab==='mod'} onClick={()=>{if(panel&&ptab==='mod')setPanel(false);else{setPtab('mod');setPanel(true)}}}>Модерация</Ghost>}<Ghost onClick={leave}>Выйти</Ghost></Plate>
+      <Plate className="!relative"><Ghost on={panel&&ptab==='sheet'} onClick={()=>{if(panel&&ptab==='sheet')setPanel(false);else{setPtab('sheet');setPanel(true)}}}>Бланк</Ghost>{amAdmin&&<Ghost on={panel&&ptab==='mod'} onClick={()=>{if(panel&&ptab==='mod')setPanel(false);else{setPtab('mod');setPanel(true)}}}>Модерация</Ghost>}{amAdmin&&<Ghost on={panel&&ptab==='notes'} onClick={()=>{if(panel&&ptab==='notes')setPanel(false);else{setPtab('notes');setPanel(true)}}}>Заметки</Ghost>}<Ghost on={opts} onClick={()=>setOpts(!opts)}>⚙</Ghost><Ghost onClick={leave}>Выйти</Ghost></Plate>
     </div>
 
     <Plate className="left-1/2 -translate-x-1/2 bottom-4 px-4 py-3 w-[min(560px,calc(100%-2rem))] space-y-2">
@@ -587,6 +645,28 @@ function App(){
       </>}
       {track&&<iframe ref={mf} key={track.k} width="216" height="122" className="rounded-lg" allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen src={track.vid?`https://www.youtube.com/embed/${track.vid}?autoplay=1&enablejsapi=1&playsinline=1${track.list?'&list='+track.list:''}`:`https://www.youtube.com/embed/videoseries?list=${track.list}&autoplay=1&enablejsapi=1`} onLoad={(e:any)=>{const w=e.target.contentWindow;w.postMessage(JSON.stringify({event:'listening',id:1}),'*');setTimeout(()=>w.postMessage(JSON.stringify({event:'command',func:'setVolume',args:[vol]}),'*'),800)}}/>}
     </Plate>
+
+    {amAdmin&&panel&&ptab==='notes'&&<div className="absolute top-0 bottom-0 right-0 w-[400px] max-w-full z-20 bg-neutral-900 p-6 overflow-y-auto space-y-5">
+      <div className="flex gap-2"><Ghost className="!text-xs" onClick={()=>addNote('text')}>＋ Текст</Ghost><Ghost className="!text-xs" onClick={()=>addNote('pixel')}>＋ Карта (пиксели)</Ghost></div>
+      {notes.length===0&&<div className="text-sm text-neutral-600">Заметок пока нет</div>}
+      {notes.map((n:any)=><div key={n.id} className="space-y-2">
+        <div className="flex items-center gap-2 text-sm"><span className="text-neutral-500 text-xs w-12">{n.kind==='pixel'?'карта':'текст'}</span><input value={n.title} onChange={e=>upNote(n.id,{title:e.target.value})} className="flex-1 min-w-0 bg-transparent outline-none"/><button onClick={()=>upNote(n.id,{show:!n.show})} className="text-xs text-neutral-400 hover:text-white">{n.show?'скрыть':'показать'}</button><button onClick={()=>delNote(n.id)} className="text-xs text-neutral-600 hover:text-red-400">✕</button></div>
+        {n.kind==='pixel'&&<div className="flex items-center gap-1 text-xs text-neutral-500 pl-14">размер <input type="number" min={4} max={40} value={n.w} onChange={e=>upNote(n.id,{w:Math.min(40,Math.max(4,+e.target.value||n.w))})} className="w-10 bg-transparent text-center outline-none text-neutral-300"/>×<input type="number" min={4} max={40} value={n.h} onChange={e=>upNote(n.id,{h:Math.min(40,Math.max(4,+e.target.value||n.h))})} className="w-10 bg-transparent text-center outline-none text-neutral-300"/><button onClick={()=>upNote(n.id,{cells:{}})} className="ml-2 hover:text-white">очистить</button></div>}
+      </div>)}
+      <div className="text-[11px] text-neutral-600">Карту рисуйте прямо на заметке: цвет берётся из палитры слева, ластик — инструмент ⌦. Заметку можно двигать за заголовок (значок ⠇).</div>
+    </div>}
+
+    {opts&&<div className="absolute top-16 z-30 w-64 bg-neutral-900 rounded-2xl p-4 space-y-4" style={{right:panel?404:16}}>
+      <div className="text-xs text-neutral-500">Тема</div>
+      <div className="flex gap-1 flex-wrap">{[['dark','Графит'],['light','Светлая'],['night','Ночь'],['warm','Тёплая'],['custom','Своя']].map(([k,n])=><Ghost key={k} on={theme===k} className="!text-xs" onClick={()=>setTheme(k)}>{n}</Ghost>)}</div>
+      {theme==='custom'&&<div className="space-y-2">{[['base','Интерфейс'],['text','Текст'],['field','Поле']].map(([k,n])=><div key={k} className="flex items-center justify-between text-xs text-neutral-300"><span>{n}</span><input type="color" value={cust[k]} onChange={e=>setCust((c:any)=>({...c,[k]:e.target.value}))}/></div>)}</div>}
+      <div className="text-xs text-neutral-500">Прозрачность поля</div>
+      <input type="range" min={10} max={100} value={fieldOp} onChange={e=>{const v=+e.target.value;setFieldOp(v);try{localStorage.setItem('ttrpg-fo',String(v))}catch(x){}}} className="w-full accent-neutral-400"/>
+      <div className="text-xs text-neutral-500">Свой фон (только у вас)</div>
+      <div className="flex gap-2 items-center"><label className="text-xs text-neutral-300 hover:text-white cursor-pointer">Выбрать картинку<input type="file" accept="image/*" className="hidden" onChange={e=>{const f=e.target.files&&e.target.files[0];if(f)pickBg(f)}}/></label>{bg&&<Ghost className="!text-xs" onClick={()=>{setBg('');try{localStorage.removeItem('ttrpg-bg')}catch(e){}}}>Убрать</Ghost>}</div>
+      {bg&&<><div className="text-xs text-neutral-500">Затемнение фона</div>
+      <input type="range" min={0} max={90} value={bgDim} onChange={e=>{const v=+e.target.value;setBgDim(v);try{localStorage.setItem('ttrpg-bd',String(v))}catch(x){}}} className="w-full accent-neutral-400"/></>}
+    </div>}
 
     {!me&&!acct&&<Login init={meInit} onGo={login}/>}{!me&&acct&&<Lobby acct={acct} onEnter={enter} onBack={()=>setAcct(null)} notice={notice}/>}
   </div>;
